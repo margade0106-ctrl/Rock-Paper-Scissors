@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Rock · Paper · Scissors — vs AI</title>
+
+<!-- TensorFlow.js and Teachable Machine Image libraries (required for the model to run in-browser) -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.11.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
+
+<style>
+  :root{
+    --ink:#0e1013;
+    --paper:#f3efe6;
+    --stone:#8f8a80;
+    --rock-red:#c9483b;
+    --paper-blue:#3f7ac9;
+    --scissors-gold:#d3a13a;
+    --line:#2a2d33;
+    --glow: 0 0 0 rgba(0,0,0,0);
+  }
+
+  *{ box-sizing:border-box; }
+
+  body{
+    margin:0;
+    min-height:100vh;
+    background:
+      radial-gradient(circle at 15% 10%, #1c1f26 0%, transparent 45%),
+      radial-gradient(circle at 85% 90%, #1a1d23 0%, transparent 45%),
+      var(--ink);
+    color:var(--paper);
+    font-family: 'Segoe UI', Helvetica, Arial, sans-serif;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:32px 16px 60px;
+  }
+
+  header{
+    text-align:center;
+    margin-bottom:28px;
+  }
+
+  header h1{
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size:2.6rem;
+    letter-spacing:0.04em;
+    margin:0 0 6px;
+    background:linear-gradient(90deg, var(--rock-red), var(--scissors-gold), var(--paper-blue));
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+  }
+
+  header p{
+    margin:0;
+    color:var(--stone);
+    font-size:0.95rem;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+  }
+
+  .arena{
+    display:flex;
+    gap:28px;
+    flex-wrap:wrap;
+    justify-content:center;
+    width:100%;
+    max-width:960px;
+  }
+
+  .panel{
+    background:#15171c;
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:20px;
+    flex:1 1 320px;
+    min-width:300px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:14px;
+  }
+
+  .panel h2{
+    margin:0;
+    font-size:1rem;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color:var(--stone);
+  }
+
+  #webcam-container{
+    width:320px;
+    height:240px;
+    background:#000;
+    border-radius:10px;
+    overflow:hidden;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    border:1px solid var(--line);
+  }
+
+  #webcam-container canvas{
+    width:100%;
+    height:100%;
+  }
+
+  .placeholder-text{
+    color:var(--stone);
+    font-size:0.85rem;
+    text-align:center;
+    padding:0 12px;
+  }
+
+  .choice-display{
+    font-size:3.4rem;
+    line-height:1;
+    height:70px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+
+  .choice-label{
+    font-size:1.1rem;
+    font-weight:600;
+    letter-spacing:0.05em;
+  }
+
+  .vs{
+    align-self:center;
+    font-family:Georgia, serif;
+    font-size:1.6rem;
+    color:var(--stone);
+    padding:0 4px;
+  }
+
+  .controls{
+    display:flex;
+    gap:14px;
+    flex-wrap:wrap;
+    justify-content:center;
+    margin:28px 0 12px;
+  }
+
+  button{
+    font-family:inherit;
+    font-size:0.95rem;
+    font-weight:700;
+    letter-spacing:0.05em;
+    text-transform:uppercase;
+    padding:14px 28px;
+    border-radius:8px;
+    border:none;
+    cursor:pointer;
+    transition:transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+  }
+
+  button:active{ transform:translateY(1px) scale(0.98); }
+
+  button:disabled{
+    opacity:0.35;
+    cursor:not-allowed;
+  }
+
+  #startBtn{
+    background:var(--paper-blue);
+    color:#fff;
+  }
+  #startBtn:not(:disabled):hover{ box-shadow:0 0 18px rgba(63,122,201,0.55); }
+
+  #shootBtn{
+    background:var(--rock-red);
+    color:#fff;
+  }
+  #shootBtn:not(:disabled):hover{ box-shadow:0 0 18px rgba(201,72,59,0.55); }
+
+  #resetBtn{
+    background:transparent;
+    color:var(--stone);
+    border:1px solid var(--line);
+  }
+  #resetBtn:hover{ color:var(--paper); border-color:var(--stone); }
+
+  #status{
+    min-height:24px;
+    color:var(--scissors-gold);
+    font-size:0.95rem;
+    text-align:center;
+    margin-bottom:8px;
+  }
+
+  #result-banner{
+    font-family:Georgia, serif;
+    font-size:1.8rem;
+    text-align:center;
+    min-height:44px;
+    margin:6px 0 22px;
+  }
+
+  .result-win{ color:#5fd18a; }
+  .result-lose{ color:var(--rock-red); }
+  .result-tie{ color:var(--scissors-gold); }
+
+  .scoreboard{
+    display:flex;
+    gap:18px;
+    background:#15171c;
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:18px 26px;
+  }
+
+  .score-cell{
+    text-align:center;
+    min-width:90px;
+  }
+
+  .score-cell .num{
+    font-size:2rem;
+    font-weight:700;
+  }
+
+  .score-cell .lab{
+    font-size:0.75rem;
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    color:var(--stone);
+  }
+
+  .divider{
+    width:1px;
+    background:var(--line);
+  }
+
+  footer{
+    margin-top:36px;
+    color:var(--stone);
+    font-size:0.8rem;
+    text-align:center;
+    max-width:480px;
+  }
+
+  /* Live prediction bars showing model confidence per class */
+  #label-container{
+    width:100%;
+    max-width:320px;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+  }
+
+  .label-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-size:0.85rem;
+  }
+
+  .label-row .lbl-name{
+    width:74px;
+    flex-shrink:0;
+    text-transform:uppercase;
+    letter-spacing:0.05em;
+    color:var(--stone);
+  }
+
+  .label-row .lbl-bar-track{
+    flex:1;
+    height:10px;
+    background:#0b0d10;
+    border-radius:6px;
+    overflow:hidden;
+    border:1px solid var(--line);
+  }
+
+  .label-row .lbl-bar-fill{
+    height:100%;
+    width:0%;
+    border-radius:6px;
+    transition:width 0.12s ease;
+    background:var(--stone);
+  }
+
+  .label-row[data-class="Rock"] .lbl-bar-fill{ background:var(--rock-red); }
+  .label-row[data-class="Paper"] .lbl-bar-fill{ background:var(--paper-blue); }
+  .label-row[data-class="Scissors"] .lbl-bar-fill{ background:var(--scissors-gold); }
+
+  .label-row .lbl-pct{
+    width:42px;
+    flex-shrink:0;
+    text-align:right;
+    font-variant-numeric:tabular-nums;
+  }
+
+  #errorBox{
+    display:none;
+    background:#2a1414;
+    border:1px solid var(--rock-red);
+    color:#f2b8b0;
+    padding:14px 18px;
+    border-radius:10px;
+    max-width:600px;
+    margin-bottom:20px;
+    font-size:0.9rem;
+    text-align:center;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Rock · Paper · Scissors</h1>
+  <p>Human vs. Machine — powered by Teachable Machine</p>
+</header>
+
+<!-- Visible only if the webcam or model fails to load -->
+<div id="errorBox"></div>
+
+<div class="arena">
+
+  <!-- Player panel: webcam feed + recognized gesture -->
+  <div class="panel">
+    <h2>You</h2>
+    <div id="webcam-container">
+      <span class="placeholder-text">Click "Start Game" to enable your webcam</span>
+    </div>
+
+    <!-- Live confidence readout, updated every frame while the webcam runs -->
+    <div id="label-container">
+      <div class="label-row" data-class="Rock">
+        <span class="lbl-name">Rock</span>
+        <div class="lbl-bar-track"><div class="lbl-bar-fill" id="bar-Rock"></div></div>
+        <span class="lbl-pct" id="pct-Rock">0%</span>
+      </div>
+      <div class="label-row" data-class="Paper">
+        <span class="lbl-name">Paper</span>
+        <div class="lbl-bar-track"><div class="lbl-bar-fill" id="bar-Paper"></div></div>
+        <span class="lbl-pct" id="pct-Paper">0%</span>
+      </div>
+      <div class="label-row" data-class="Scissors">
+        <span class="lbl-name">Scissors</span>
+        <div class="lbl-bar-track"><div class="lbl-bar-fill" id="bar-Scissors"></div></div>
+        <span class="lbl-pct" id="pct-Scissors">0%</span>
+      </div>
+    </div>
+
+    <div class="choice-display" id="playerChoiceIcon">❔</div>
+    <div class="choice-label" id="playerChoiceLabel">Locked move: waiting…</div>
+  </div>
+
+  <div class="vs">VS</div>
+
+  <!-- Bot panel: random choice -->
+  <div class="panel">
+    <h2>Bot</h2>
+    <div class="bot-box" style="width:320px; height:240px; background:#101216; border-radius:10px; border:1px solid var(--line); display:flex; align-items:center; justify-content:center;">
+      <span style="font-size:4rem;" id="botIconLarge">🤖</span>
+    </div>
+    <div class="choice-display" id="botChoiceIcon">❔</div>
+    <div class="choice-label" id="botChoiceLabel">Waiting…</div>
+  </div>
+
+</div>
+
+<div class="controls">
+  <button id="startBtn">Start Game</button>
+  <button id="shootBtn" disabled>Shoot!</button>
+  <button id="resetBtn">Reset Score</button>
+</div>
+
+<div id="status"></div>
+<div id="result-banner"></div>
+
+<div class="scoreboard">
+  <div class="score-cell">
+    <div class="num" id="playerScore">0</div>
+    <div class="lab">Player</div>
+  </div>
+  <div class="divider"></div>
+  <div class="score-cell">
+    <div class="num" id="tieScore">0</div>
+    <div class="lab">Ties</div>
+  </div>
+  <div class="divider"></div>
+  <div class="score-cell">
+    <div class="num" id="botScore">0</div>
+    <div class="lab">Bot</div>
+  </div>
+</div>
+
+<footer>
+  Show your hand gesture to the webcam, then click "Shoot!" to lock in your move.
+  The AI model classifies your gesture as Rock, Paper, or Scissors in real time.
+</footer>
+
+<script>
+/* =========================================================
+   CONFIG
+   ========================================================= */
+// Base URL of the Teachable Machine model. The model.json and
+// metadata.json files are expected at these paths.
+const MODEL_URL = "https://teachablemachine.withgoogle.com/models/IGbch9IIL/";
+const modelURL = MODEL_URL + "model.json";
+const metadataURL = MODEL_URL + "metadata.json";
+
+// Emoji icons for each possible move, used for the on-screen display.
+const ICONS = {
+  Rock: "✊",
+  Paper: "✋",
+  Scissors: "✌️"
+};
+
+/* =========================================================
+   STATE
+   ========================================================= */
+let model, webcam, maxPredictions;
+let modelLoaded = false;
+let webcamRunning = false;
+
+// Persistent score counters
+let scores = { player: 0, bot: 0, tie: 0 };
+
+/* =========================================================
+   DOM REFERENCES
+   ========================================================= */
+const startBtn = document.getElementById("startBtn");
+const shootBtn = document.getElementById("shootBtn");
+const resetBtn = document.getElementById("resetBtn");
+const statusEl = document.getElementById("status");
+const resultBanner = document.getElementById("result-banner");
+const errorBox = document.getElementById("errorBox");
+
+const webcamContainer = document.getElementById("webcam-container");
+const playerChoiceIcon = document.getElementById("playerChoiceIcon");
+const playerChoiceLabel = document.getElementById("playerChoiceLabel");
+const botChoiceIcon = document.getElementById("botChoiceIcon");
+const botChoiceLabel = document.getElementById("botChoiceLabel");
+
+const playerScoreEl = document.getElementById("playerScore");
+const botScoreEl = document.getElementById("botScore");
+const tieScoreEl = document.getElementById("tieScore");
+
+/* =========================================================
+   ERROR HANDLING HELPER
+   ========================================================= */
+function showError(message) {
+  errorBox.textContent = message;
+  errorBox.style.display = "block";
+  statusEl.textContent = "";
+}
+
+function clearError() {
+  errorBox.style.display = "none";
+  errorBox.textContent = "";
+}
+
+/* =========================================================
+   INITIALIZE MODEL + WEBCAM
+   Triggered by the "Start Game" button.
+   ========================================================= */
+async function startGame() {
+  startBtn.disabled = true;
+  statusEl.textContent = "Loading model and webcam…";
+  clearError();
+
+  try {
+    // Load the Teachable Machine model (topology + weights) via tmImage.
+    model = await tmImage.load(modelURL, metadataURL);
+    maxPredictions = model.getTotalClasses();
+    modelLoaded = true;
+  } catch (err) {
+    console.error(err);
+    showError(
+      "⚠️ Could not load the Teachable Machine model. Please check your internet connection or the model URL and try again."
+    );
+    startBtn.disabled = false;
+    return;
+  }
+
+  try {
+    // Set up the webcam feed (flip = mirror image, more natural for the player).
+    const flip = true;
+    webcam = new tmImage.Webcam(320, 240, flip);
+    await webcam.setup(); // requests webcam permission from the browser
+    await webcam.play();
+    webcamRunning = true;
+
+    // Clear placeholder text and mount the live webcam canvas.
+    webcamContainer.innerHTML = "";
+    webcamContainer.appendChild(webcam.canvas);
+
+    // Continuously render new webcam frames.
+    window.requestAnimationFrame(loop);
+
+    statusEl.textContent = "Ready! Show your gesture and click \"Shoot!\" when you're set.";
+    shootBtn.disabled = false;
+  } catch (err) {
+    console.error(err);
+    showError(
+      "⚠️ Could not access your webcam. Please allow camera permissions in your browser and try again."
+    );
+    startBtn.disabled = false;
+  }
+}
+
+// Holds the most recent set of predictions from the model, refreshed every
+// animation frame. "Shoot!" reads from this instead of running a fresh
+// prediction, so the locked-in move matches exactly what's on screen.
+let latestPredictions = null;
+
+/* =========================================================
+   ANIMATION LOOP
+   Mirrors the standard Teachable Machine pattern: on every frame we
+   refresh the webcam image AND run a prediction, then paint the live
+   confidence bars. The "Shoot!" button doesn't trigger prediction itself —
+   it just locks in whatever the live readout currently shows.
+   ========================================================= */
+async function loop() {
+  if (!webcamRunning) return;
+  webcam.update(); // refresh the webcam frame
+  await predict();  // run the frame through the model + update the bars
+  window.requestAnimationFrame(loop);
+}
+
+/* =========================================================
+   PREDICT (continuous)
+   Runs the current webcam frame through the model and updates the
+   on-screen percentage bar for every class, every frame.
+   ========================================================= */
+async function predict() {
+  const predictions = await model.predict(webcam.canvas);
+  latestPredictions = predictions;
+
+  predictions.forEach((p) => {
+    const key = normalizeLabel(p.className.trim());
+    const pct = Math.round(p.probability * 100);
+
+    const bar = document.getElementById("bar-" + key);
+    const pctLabel = document.getElementById("pct-" + key);
+
+    // Only update bars for classes we recognize (Rock/Paper/Scissors).
+    // Any extra/unexpected class from the model is simply ignored in the UI.
+    if (bar && pctLabel) {
+      bar.style.width = pct + "%";
+      pctLabel.textContent = pct + "%";
+    }
+  });
+}
+
+/* =========================================================
+   GET PLAYER'S LOCKED-IN MOVE
+   Reads the highest-confidence class from the latest live prediction
+   (captured at the moment "Shoot!" is clicked).
+   ========================================================= */
+function getLockedPlayerMove() {
+  if (!latestPredictions) return null;
+
+  let best = latestPredictions[0];
+  for (let i = 1; i < latestPredictions.length; i++) {
+    if (latestPredictions[i].probability > best.probability) {
+      best = latestPredictions[i];
+    }
+  }
+  return best.className.trim();
+}
+
+/* =========================================================
+   BOT MOVE
+   Simple random choice among the three options.
+   ========================================================= */
+function getBotMove() {
+  const options = ["Rock", "Paper", "Scissors"];
+  const index = Math.floor(Math.random() * options.length);
+  return options[index];
+}
+
+/* =========================================================
+   DETERMINE WINNER
+   Standard Rock-Paper-Scissors rules.
+   ========================================================= */
+function getWinner(player, bot) {
+  if (player === bot) return "tie";
+
+  const beats = {
+    Rock: "Scissors",
+    Paper: "Rock",
+    Scissors: "Paper"
+  };
+
+  if (beats[player] === bot) return "player";
+  return "bot";
+}
+
+/* =========================================================
+   SHOOT! — main round handler
+   ========================================================= */
+async function shoot() {
+  if (!modelLoaded || !webcamRunning) {
+    showError("The model or webcam isn't ready yet.");
+    return;
+  }
+
+  shootBtn.disabled = true;
+  statusEl.textContent = "Reading your gesture…";
+  resultBanner.textContent = "";
+  resultBanner.className = "";
+
+  try {
+    const playerMoveRaw = getLockedPlayerMove();
+
+    if (!playerMoveRaw) {
+      showError("⚠️ No prediction available yet. Give the webcam a moment to read your gesture.");
+      shootBtn.disabled = false;
+      statusEl.textContent = "";
+      return;
+    }
+
+    // Match the predicted label against our known icon set;
+    // fall back gracefully if the model returns an unexpected label.
+    const playerMove = ICONS[playerMoveRaw] ? playerMoveRaw : normalizeLabel(playerMoveRaw);
+
+    if (!ICONS[playerMove]) {
+      showError(
+        `⚠️ Could not recognize your gesture as Rock, Paper, or Scissors (model said "${playerMoveRaw}"). Try again with a clearer gesture.`
+      );
+      shootBtn.disabled = false;
+      statusEl.textContent = "";
+      return;
+    }
+
+    const botMove = getBotMove();
+    const outcome = getWinner(playerMove, botMove);
+
+    // Update the on-screen displays for both player and bot.
+    playerChoiceIcon.textContent = ICONS[playerMove];
+    playerChoiceLabel.textContent = "Locked move: " + playerMove;
+    botChoiceIcon.textContent = ICONS[botMove];
+    botChoiceLabel.textContent = botMove;
+
+    // Update scores and banner based on the outcome.
+    if (outcome === "player") {
+      scores.player++;
+      resultBanner.textContent = "🎉 You Win!";
+      resultBanner.className = "result-win";
+    } else if (outcome === "bot") {
+      scores.bot++;
+      resultBanner.textContent = "🤖 Bot Wins!";
+      resultBanner.className = "result-lose";
+    } else {
+      scores.tie++;
+      resultBanner.textContent = "🤝 It's a Tie!";
+      resultBanner.className = "result-tie";
+    }
+
+    updateScoreboard();
+    statusEl.textContent = 'Show your next gesture and click "Shoot!" again.';
+  } catch (err) {
+    console.error(err);
+    showError("⚠️ Something went wrong while reading your gesture. Please try again.");
+  }
+
+  shootBtn.disabled = false;
+}
+
+// Attempts to map odd label variants (e.g. "rock ", "ROCK") to our known keys.
+function normalizeLabel(label) {
+  const clean = label.trim().toLowerCase();
+  if (clean.includes("rock")) return "Rock";
+  if (clean.includes("paper")) return "Paper";
+  if (clean.includes("scissor")) return "Scissors";
+  return label;
+}
+
+/* =========================================================
+   SCOREBOARD UI UPDATE
+   ========================================================= */
+function updateScoreboard() {
+  playerScoreEl.textContent = scores.player;
+  botScoreEl.textContent = scores.bot;
+  tieScoreEl.textContent = scores.tie;
+}
+
+function resetScore() {
+  scores = { player: 0, bot: 0, tie: 0 };
+  updateScoreboard();
+  resultBanner.textContent = "";
+  resultBanner.className = "";
+  statusEl.textContent = "Score reset.";
+}
+
+/* =========================================================
+   EVENT LISTENERS
+   ========================================================= */
+startBtn.addEventListener("click", startGame);
+shootBtn.addEventListener("click", shoot);
+resetBtn.addEventListener("click", resetScore);
+</script>
+
+</body>
+</html>
